@@ -4,6 +4,7 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const db = require("./config/db");
+const initializeDatabase = require("./config/initDB");
 const employeeRoutes = require("./routes/employeeRoutes");
 
 const app = express();
@@ -17,59 +18,37 @@ app.get("/", (req, res) => {
     });
 });
 
+// Protect the local employee API
+app.use("/api/employees", (req, res, next) => {
+    if (
+        !process.env.LOCAL_API_TOKEN ||
+        req.headers["x-api-key"] !== process.env.LOCAL_API_TOKEN
+    ) {
+        return res.status(401).json({
+            message: "Unauthorized"
+        });
+    }
+
+    next();
+});
+
 app.use("/api/employees", employeeRoutes);
 
 const PORT = Number(process.env.PORT || 5000);
 
 async function startServer() {
     try {
-        const requiredVars = [
-            "DB_HOST",
-            "DB_PORT",
-            "DB_USER",
-            "DB_NAME"
-        ];
-
-        const missingVars = requiredVars.filter(
-            key => !process.env[key]
-        );
-
-        if (missingVars.length > 0) {
-            throw new Error(
-                "Missing environment variables: " +
-                missingVars.join(", ")
-            );
-        }
-
-        console.log("Checking database configuration...");
-
-        console.log("DB_HOST:", process.env.DB_HOST);
-        console.log("DB_PORT:", process.env.DB_PORT);
-        console.log("DB_NAME:", process.env.DB_NAME);
-        console.log("DB_SSL:", process.env.DB_SSL);
-        console.log("Password configured:",
-            Boolean(process.env.DB_PASSWORD));
-
-        console.log("Connecting to MySQL...");
-
         await db.query("SELECT 1");
-
         console.log("MySQL connected successfully");
 
-        app.listen(PORT, "0.0.0.0", () => {
+        await initializeDatabase();
+
+        app.listen(PORT, "127.0.0.1", () => {
             console.log(`Server running on port ${PORT}`);
         });
 
     } catch (error) {
-        console.error("Database connection failed");
-        console.error("Error Name:", error.name);
-        console.error("Error Code:", error.code);
-        console.error("Error Message:", error.message);
-
-        if (error.errors) {
-            console.error("Connection errors:", error.errors);
-        }
-
+        console.error("Database connection failed:", error);
         process.exit(1);
     }
 }
